@@ -33,6 +33,8 @@ label.f{display:block;font-weight:600;margin-top:18px}input,textarea{display:blo
 .ph{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.ph button{position:relative;border:0;padding:0;border-radius:10px;overflow:hidden;aspect-ratio:1;background:#c9d6df}.ph img{width:100%;height:100%;object-fit:cover;display:block}.ph .rm{position:absolute;inset:0 0 auto auto;width:36px;height:36px;display:grid;place-items:center;background:#122838;color:#fff;font-weight:800;border-radius:0 0 0 10px}
 .add{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.add label{position:relative;display:grid;place-content:center;text-align:center;min-height:60px;border:2px dashed #8fa5b4;border-radius:12px;background:#fff;font-weight:600;line-height:1.25;overflow:hidden}.add label:focus-within{outline:3px solid #2f86c4;outline-offset:2px}.add input{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;opacity:0;cursor:pointer}.add small.o{text-align:center}
 #zoom{position:fixed;inset:0;z-index:30;border:0;padding:8px;background:#000e;display:grid;place-items:center;width:100%}#zoom img{max-width:100%;max-height:94vh}
+.wa{display:flex;align-items:center;justify-content:center;gap:10px;min-height:60px;border-radius:12px;background:#0b7a3b;color:#fff;font-weight:800;font-size:19px;text-decoration:none;padding:8px 14px;margin-top:12px;text-align:center}.wa svg{width:26px;height:26px;fill:currentColor;flex:none}.acts a{flex:1;display:grid;place-items:center;min-height:48px;border:2px solid #0b7a3b;border-radius:10px;color:#0b7a3b;font-weight:600;text-decoration:none;background:#fff}
+.sent{background:#dff3e2;border-radius:14px;padding:16px;margin-top:16px}.sent h2{margin:0 0 4px}.sent p{margin:0}
 </style></head><body><div id="app"></div><div class="wait" id="wait" hidden></div>
 <script>
 const API='https://script.google.com/macros/s/AKfycbxTB0Q6SVvQufnlcgxLJvLe1wwz8aqCHeCpn2Z-W8iDdo_TyPzN0yBsO7SoVhd942URwQ/exec';
@@ -65,7 +67,7 @@ async function enter(m){
   try{const r=await call('login',m?{code:val('lc')}:{n:val('ln')});T=r.t;store.set('ahzTok',T);D=await call('data');TAB='open';draw();pushCheck()}
   catch(e){const p=e.message.split('|');m?mlogin(esc(p[0])):login(p[1]?W(p[1],p[0]):/לא מוכר/.test(p[0])?W('ไม่พบหมายเลขนี้',esc(p[0])):esc(p[0]))}
 }
-function out(){pushOff();SEEN={};NEW={};try{caches.delete('pics')}catch(e){}T=null;D=null;F=null;PV=null;store.set('ahzTok',null);login()}
+function out(){pushOff();SEEN={};NEW={};SENT=null;try{caches.delete('pics')}catch(e){}T=null;D=null;F=null;PV=null;store.set('ahzTok',null);login()}
 
 // ---------- מסגרת
 function draw(){
@@ -74,13 +76,13 @@ function draw(){
   const L=TAB==='done'?D.done:D.open.slice().sort((a,b)=>b.urgent-a.urgent||(a.at<b.at?1:-1));
   const tabs=D.m?[['new','משימה חדשה'],['open','פתוחות ('+D.open.length+')'],['done','היסטוריה']]:[['open',W('งานต้องทำ','לביצוע')+''],['done',W('ทำเสร็จแล้ว','בוצעו')]];
   const empty=D.m?(TAB==='done'?'עוד אין משימות שהסתיימו.':'אין משימות פתוחות.'):TAB==='done'?W('ยังไม่มี','עוד אין'):W('ตอนนี้ไม่มีงาน','אין משימות כרגע');
-  app(top_()+`<main>${bell()}<h2>${D.m?(TAB==='done'?'היסטוריה':'משימות פתוחות'):TAB==='done'?W('งานที่ทำเสร็จแล้ว','משימות שבוצעו'):W('งานที่ต้องทำ','משימות לביצוע')}</h2>${L.map(D.m?mjob:wjob).join('')||`<div class="note">${empty}</div>`}</main>`+nav(tabs));
+  app(top_()+`<main>${D.m?sentBox():''}${bell()}<h2>${D.m?(TAB==='done'?'היסטוריה':'משימות פתוחות'):TAB==='done'?W('งานที่ทำเสร็จแล้ว','משימות שבוצעו'):W('งานที่ต้องทำ','משימות לביצוע')}</h2>${L.map(D.m?mjob:wjob).join('')||`<div class="note">${empty}</div>`}</main>`+nav(tabs));
 }
 const top_=()=>`<div class="top"><div><b>🔧 ${D.m?esc(D.he):esc(D.th||D.he)+' · '+D.n}</b><button onclick="out()">${D.m?'יציאה':W('ออก','יציאה')}</button></div></div>`;
 const nav=t=>`<nav class="tabs"><div>${t.map(x=>`<button aria-pressed="${TAB===x[0]}" onclick="go('${x[0]}')">${x[1]}</button>`).join('')}</div></nav>`;
-function go(t){keep();TAB=t;draw();if(t!=='new')refresh()}
+function go(t){keep();SENT=null;TAB=t;draw();if(t!=='new')refresh()}
 async function refresh(){try{const d=await call('data',{},true);const same=JSON.stringify([d.open,d.done])===JSON.stringify([D.open,D.done]);D=d;if(!same&&!typing())draw()}catch(e){}}
-const typing=()=>TAB==='new'||[...document.querySelectorAll('textarea')].some(x=>x.value.trim()||x===document.activeElement)||Object.values(NEW).some(a=>a.length)||picking||!!$('zoom');
+const typing=()=>TAB==='new'||[...document.querySelectorAll('textarea')].some(x=>x.value.trim()||x===document.activeElement)||Object.values(NEW).some(a=>a.length)||picking||!!$('zoom')||document.activeElement===$('tel')&&!!$('tel');
 
 // ---------- עובד: תאילנדית גדול, שורת המקור בעברית מתחת
 const pics=(a,h)=>a&&a.length?`<div class="ln"><span>${h}</span><div class="ph">${a.map(x=>`<button data-p="${esc(x)}" onclick="zoom('${esc(x)}')" aria-label="תמונה"></button>`).join('')}</div></div>`:'';
@@ -149,9 +151,26 @@ function mjob(t){
   ${ml('איפה',t.place,t.placeTh)}${ml('מה התקלה',t.fault,t.faultTh)}${ml('מה לעשות',t.todo,t.todoTh)}${pics(t.pm,'התמונות ששלחת')}
   ${t.note?`<div class="ln"><span>העובד כתב</span><div class="h">${esc(t.noteHe||t.note)}</div>${t.noteHe&&t.noteHe!==t.note?`<div class="t x" lang="th">${esc(t.note)}</div>`:''}</div>`:''}
   ${pics(t.pw,'תמונות מהעובד')}
-  <div class="acts">${t.state==='פתוח'?'':`<button onclick="act('reopen','${t.id}')">לפתוח שוב</button>`}${t.state==='פתוח'||t.state==='תקוע'?`<button onclick="if(confirm('לבטל את המשימה?'))act('cancel','${t.id}')">ביטול</button>`:''}</div></article>`;
+  <div class="acts">${t.state==='פתוח'?`<a href="${esc(waUrl(t))}" target="_blank" rel="noopener">וואטסאפ</a>`:''}${t.state==='פתוח'?'':`<button onclick="act('reopen','${t.id}')">לפתוח שוב</button>`}${t.state==='פתוח'||t.state==='תקוע'?`<button onclick="if(confirm('לבטל את המשימה?'))act('cancel','${t.id}')">ביטול</button>`:''}</div></article>`;
 }
 async function act(f,id){try{D=await call(f,{id});draw()}catch(e){fail(e)}}
+// WhatsApp opens on the manager's phone with the text ready. The manager presses send there.
+let SENT=null;
+const cut=t=>t.length>160?t.slice(0,157)+'...':t;
+function waText(t){
+  const L=(a,x)=>x?a+': '+cut(x.replace(/\n/g,' ')):'',n=(t.pm||[]).length;
+  return [(t.urgent?'❗ ด่วน · ':'')+'🔧 มีงานซ่อมใหม่',L('ที่ไหน',t.placeTh||t.place),L('อะไรเสีย',t.faultTh||t.fault),L('ต้องทำ',t.todoTh||t.todo),n?`📷 มีรูป ${n} รูปในแอป`:'','',
+    (t.urgent?'❗ דחוף · ':'')+'משימת אחזקה חדשה',L('איפה',t.place),L('מה התקלה',t.fault),L('מה לעשות',t.todo),'','เปิดดูงาน · לפתיחת המשימה:',location.origin+location.pathname].filter((x,i,a)=>x||a[i-1]).join('\n');
+}
+const waTel=n=>{let p=(store.get('waTel'+n)||'').replace(/\D/g,'');return p.startsWith('00')?p.slice(2):p.startsWith('0')?'972'+p.slice(1):p};
+const waUrl=t=>`https://wa.me/${waTel(t.n)}?text=${encodeURIComponent(waText(t))}`;
+function sentBox(){
+  const t=SENT&&D.open.find(x=>x.id===SENT);if(!t||TAB!=='open')return'';
+  return `<section class="sent"><h2>✓ המשימה נשלחה לעובד</h2><p>אפשר לשלוח לו גם הודעה בוואטסאפ, עם תקציר וקישור.</p>
+  <a class="wa" id="waGo" href="${esc(waUrl(t))}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm-5 9h2v2H7Zm4 0h2v2h-2Zm4 0h2v2h-2Z" fill-rule="evenodd"/></svg>שליחה בוואטסאפ</a>
+  <label class="f" for="tel">הטלפון של העובד (לא חובה, נשמר בטלפון הזה)</label><input id="tel" type="tel" inputmode="tel" dir="ltr" value="${esc(store.get('waTel'+t.n)||'')}" oninput="store.set('waTel${t.n}',this.value.trim()||null);$('waGo').href=waUrl(D.open.find(x=>x.id===SENT))">
+  <button class="big alt" onclick="SENT=null;draw()">סיום</button></section>`;
+}
 const blank=()=>({n:D.people[0]&&D.people[0].n,place:'',fault:'',todo:'',urgent:false});
 function keep(){if(TAB==='new'&&F&&$('i_place')){['place','fault','todo'].forEach(k=>F[k]=val('i_'+k));F.urgent=$('i_urg').checked}}
 function form(){
@@ -179,7 +198,7 @@ async function preview(){
 async function send(){
   keep();if(JSON.stringify({place:F.place,fault:F.fault,todo:F.todo})!==PV.q){toast('הטקסט השתנה, מתרגמים שוב');return preview()}
   const b=$('snd');b.disabled=true;
-  try{const photos=await upload('new');D=await call('send',{...F,id:PV.id,photos});delete NEW.new;F=null;PV=null;TAB='open';draw();toast('נשלח לעובד ✓')}catch(e){b.disabled=false;fail(e)}
+  try{const photos=await upload('new');D=await call('send',{...F,id:PV.id,photos});SENT=PV.id;delete NEW.new;document.querySelectorAll('.toast').forEach(x=>x.remove());F=null;PV=null;TAB='open';draw()}catch(e){b.disabled=false;fail(e)}
 }
 
 // ---------- התראות
