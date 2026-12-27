@@ -58,10 +58,10 @@ function login(err){app(hero()+`<main><label class="f" for="ln">${W('หมา�
 function mlogin(err){app(hero()+`<main><label class="f" for="lc">קוד מנהל</label><input id="lc" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')enter(1)">
   ${err?`<p class="err">${err}</p>`:''}<button class="big" onclick="enter(1)">כניסה</button><p style="margin-top:22px"><button class="link" onclick="login()">${W('เข้าแบบคนงาน','כניסת עובד')}</button></p></main>`)}
 async function enter(m){
-  try{const r=await call('login',m?{code:val('lc')}:{n:val('ln')});T=r.t;store.set('ahzTok',T);D=await call('data');TAB='open';draw()}
+  try{const r=await call('login',m?{code:val('lc')}:{n:val('ln')});T=r.t;store.set('ahzTok',T);D=await call('data');TAB='open';draw();pushCheck()}
   catch(e){const p=e.message.split('|');m?mlogin(esc(p[0])):login(p[1]?W(p[1],p[0]):/לא מוכר/.test(p[0])?W('ไม่พบหมายเลขนี้',esc(p[0])):esc(p[0]))}
 }
-function out(){T=null;D=null;F=null;PV=null;store.set('ahzTok',null);login()}
+function out(){pushOff();T=null;D=null;F=null;PV=null;store.set('ahzTok',null);login()}
 
 // ---------- מסגרת
 function draw(){
@@ -70,7 +70,7 @@ function draw(){
   const L=TAB==='done'?D.done:D.open.slice().sort((a,b)=>b.urgent-a.urgent||(a.at<b.at?1:-1));
   const tabs=D.m?[['new','משימה חדשה'],['open','פתוחות ('+D.open.length+')'],['done','היסטוריה']]:[['open',W('งานต้องทำ','לביצוע')+''],['done',W('ทำเสร็จแล้ว','בוצעו')]];
   const empty=D.m?(TAB==='done'?'עוד אין משימות שהסתיימו.':'אין משימות פתוחות.'):TAB==='done'?W('ยังไม่มี','עוד אין'):W('ตอนนี้ไม่มีงาน','אין משימות כרגע');
-  app(top_()+`<main><h2>${D.m?(TAB==='done'?'היסטוריה':'משימות פתוחות'):TAB==='done'?W('งานที่ทำเสร็จแล้ว','משימות שבוצעו'):W('งานที่ต้องทำ','משימות לביצוע')}</h2>${L.map(D.m?mjob:wjob).join('')||`<div class="note">${empty}</div>`}</main>`+nav(tabs));
+  app(top_()+`<main>${bell()}<h2>${D.m?(TAB==='done'?'היסטוריה':'משימות פתוחות'):TAB==='done'?W('งานที่ทำเสร็จแล้ว','משימות שבוצעו'):W('งานที่ต้องทำ','משימות לביצוע')}</h2>${L.map(D.m?mjob:wjob).join('')||`<div class="note">${empty}</div>`}</main>`+nav(tabs));
 }
 const top_=()=>`<div class="top"><div><b>🔧 ${D.m?esc(D.he):esc(D.th||D.he)+' · '+D.n}</b><button onclick="out()">${D.m?'יציאה':W('ออก','יציאה')}</button></div></div>`;
 const nav=t=>`<nav class="tabs"><div>${t.map(x=>`<button aria-pressed="${TAB===x[0]}" onclick="go('${x[0]}')">${x[1]}</button>`).join('')}</div></nav>`;
@@ -133,12 +133,40 @@ async function send(){
   try{D=await call('send',{...F,id:PV.id});F=null;PV=null;TAB='open';draw();toast('נשלח לעובד ✓')}catch(e){b.disabled=false;fail(e)}
 }
 
+// ---------- התראות
+let SUB=null;const canPush='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window,ios=/iPhone|iPad/.test(navigator.userAgent);
+const two=(th,he)=>D.m?he:W(th,he);
+function bell(){
+  if(!canPush)return ios?`<div class="note">${two('อยากได้แจ้งเตือน: กดแชร์ แล้วเลือก "เพิ่มไปยังหน้าจอโฮม"','כדי לקבל התראות באייפון: שיתוף ← הוספה למסך הבית, ולפתוח משם')}</div>`:'';
+  if(SUB)return'';
+  if(Notification.permission==='denied')return`<div class="note warn">${two('แจ้งเตือนถูกปิดอยู่ เปิดได้ในการตั้งค่าของโทรศัพท์','ההתראות חסומות בטלפון. אפשר להפעיל בהגדרות האתר')}</div>`;
+  return`<button class="big alt" onclick="pushOn(this)">${two('🔔 เปิดแจ้งเตือนงานใหม่','🔔 הפעלת התראות')}</button>`;
+}
+const raw=k=>Uint8Array.from(atob(k.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+async function tellServer(s){await call('sub',{endpoint:s.endpoint},true);const c=await caches.open('who');await c.put('who',new Response(D.m?'m':'w'));SUB=s}
+async function pushOn(b){
+  b.disabled=true;
+  try{
+    if(await Notification.requestPermission()!=='granted'){draw();return}
+    const g=await navigator.serviceWorker.ready;let s=await g.pushManager.getSubscription();
+    if(s&&!sameKey(s)){await s.unsubscribe();s=null}
+    s=s||await g.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw(D.key)});
+    await tellServer(s);draw();toast(two('เปิดแจ้งเตือนแล้ว ✓','ההתראות פועלות ✓'));
+  }catch(e){b.disabled=false;toast(two('เปิดแจ้งเตือนไม่ได้','לא הצלחנו להפעיל התראות'))}
+}
+const sameKey=s=>{const k=s.options&&s.options.applicationServerKey;return!k||String(new Uint8Array(k))===String(raw(D.key))};
+async function pushCheck(){ // already allowed on this phone: make sure the server knows who is signed in
+  if(!canPush||!D||!D.key||Notification.permission!=='granted')return;
+  try{const s=await(await navigator.serviceWorker.ready).pushManager.getSubscription();if(s&&sameKey(s)){await tellServer(s);if(!typing())draw()}}catch(e){}
+}
+function pushOff(){if(SUB&&T)fetch(API,{method:'POST',body:JSON.stringify({f:'sub',t:T,q:{endpoint:SUB.endpoint,off:true}}),credentials:'omit',keepalive:true}).catch(()=>{});SUB=null}
+
 // ---------- התחלה
 (async()=>{
   if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
   if(!T)return login();
   app(hero());
-  try{D=await call('data');draw()}catch(e){if(T){app(hero()+`<main><p class="err">${W('ไม่มีเน็ต','אין חיבור')}</p><button class="big" onclick="location.reload()">${W('ลองใหม่','לנסות שוב')}</button></main>`)}}
+  try{D=await call('data');draw();pushCheck()}catch(e){if(T){app(hero()+`<main><p class="err">${W('ไม่มีเน็ต','אין חיבור')}</p><button class="big" onclick="location.reload()">${W('ลองใหม่','לנסות שוב')}</button></main>`)}}
 })();
 timer=setInterval(()=>{if(D&&!document.hidden)refresh()},60000);
 document.addEventListener('visibilitychange',()=>{if(D&&!document.hidden)refresh()});
