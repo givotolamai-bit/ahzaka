@@ -30,6 +30,9 @@ label.f{display:block;font-weight:600;margin-top:18px}input,textarea{display:blo
 .wait{position:fixed;inset:0 0 auto;height:5px;background:var(--hit);z-index:9;animation:w 1.2s infinite alternate ease-in-out;transform-origin:right}@keyframes w{from{transform:scaleX(.1)}to{transform:scaleX(1)}}
 .toast{position:fixed;bottom:84px;left:50%;transform:translateX(-50%);background:#122838;color:#fff;padding:12px 22px;border-radius:24px;z-index:20;font-weight:600;text-align:center;width:max-content;max-width:92%}.toast small.o{color:#d3e4ef;text-align:center}
 @media(prefers-reduced-motion:reduce){.wait{animation:none}}
+.ph{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.ph button{position:relative;border:0;padding:0;border-radius:10px;overflow:hidden;aspect-ratio:1;background:#c9d6df}.ph img{width:100%;height:100%;object-fit:cover;display:block}.ph .rm{position:absolute;inset:0 0 auto auto;width:36px;height:36px;display:grid;place-items:center;background:#122838;color:#fff;font-weight:800;border-radius:0 0 0 10px}
+.add{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.add label{position:relative;display:grid;place-content:center;text-align:center;min-height:60px;border:2px dashed #8fa5b4;border-radius:12px;background:#fff;font-weight:600;line-height:1.25;overflow:hidden}.add label:focus-within{outline:3px solid #2f86c4;outline-offset:2px}.add input{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;opacity:0;cursor:pointer}.add small.o{text-align:center}
+#zoom{position:fixed;inset:0;z-index:30;border:0;padding:8px;background:#000e;display:grid;place-items:center;width:100%}#zoom img{max-width:100%;max-height:94vh}
 </style></head><body><div id="app"></div><div class="wait" id="wait" hidden></div>
 <script>
 const API='https://script.google.com/macros/s/AKfycbxTB0Q6SVvQufnlcgxLJvLe1wwz8aqCHeCpn2Z-W8iDdo_TyPzN0yBsO7SoVhd942URwQ/exec';
@@ -39,7 +42,7 @@ const W=(th,he)=>`<bdi lang="th">${th}</bdi><small class="o" lang="he">${he}</sm
 const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
 let T=store.get('ahzTok'),D=null,TAB='open',F=null,PV=null,busy=0,timer=0;
 const dmy=s=>s?s.slice(8,10)+'/'+s.slice(5,7)+' '+s.slice(11,16):'';
-const app=h=>{$('app').innerHTML=h;scrollTo(0,0)};
+const app=h=>{$('app').innerHTML=h;scrollTo(0,0);watchPics()};
 function toast(h){const d=document.createElement('div');d.className='toast';d.setAttribute('role','status');d.innerHTML=h;document.body.appendChild(d);setTimeout(()=>d.remove(),3200)}
 async function call(f,q,quiet){
   if(!quiet){busy++;$('wait').hidden=false}
@@ -61,7 +64,7 @@ async function enter(m){
   try{const r=await call('login',m?{code:val('lc')}:{n:val('ln')});T=r.t;store.set('ahzTok',T);D=await call('data');TAB='open';draw();pushCheck()}
   catch(e){const p=e.message.split('|');m?mlogin(esc(p[0])):login(p[1]?W(p[1],p[0]):/לא מוכר/.test(p[0])?W('ไม่พบหมายเลขนี้',esc(p[0])):esc(p[0]))}
 }
-function out(){pushOff();T=null;D=null;F=null;PV=null;store.set('ahzTok',null);login()}
+function out(){pushOff();SEEN={};NEW={};try{caches.delete('pics')}catch(e){}T=null;D=null;F=null;PV=null;store.set('ahzTok',null);login()}
 
 // ---------- מסגרת
 function draw(){
@@ -76,31 +79,75 @@ const top_=()=>`<div class="top"><div><b>🔧 ${D.m?esc(D.he):esc(D.th||D.he)+' 
 const nav=t=>`<nav class="tabs"><div>${t.map(x=>`<button aria-pressed="${TAB===x[0]}" onclick="go('${x[0]}')">${x[1]}</button>`).join('')}</div></nav>`;
 function go(t){keep();TAB=t;draw();if(t!=='new')refresh()}
 async function refresh(){try{const d=await call('data',{},true);const same=JSON.stringify([d.open,d.done])===JSON.stringify([D.open,D.done]);D=d;if(!same&&!typing())draw()}catch(e){}}
-const typing=()=>TAB==='new'||[...document.querySelectorAll('textarea')].some(x=>x.value.trim()||x===document.activeElement);
+const typing=()=>TAB==='new'||[...document.querySelectorAll('textarea')].some(x=>x.value.trim()||x===document.activeElement)||Object.values(NEW).some(a=>a.length)||picking||!!$('zoom');
 
 // ---------- עובד: תאילנדית גדול, שורת המקור בעברית מתחת
+const pics=(a,h)=>a&&a.length?`<div class="ln"><span>${h}</span><div class="ph">${a.map(x=>`<button data-p="${esc(x)}" onclick="zoom('${esc(x)}')" aria-label="תמונה"></button>`).join('')}</div></div>`:'';
 const wl=(th,he,t,h)=>h?`<div class="ln"><span>${th} · ${he}</span><div class="t" lang="th">${esc(t||h)}</div>${t?`<div class="h" dir="rtl">${esc(h)}</div>`:''}</div>`:'';
 function wjob(t){
   const done=t.state==='בוצע',stuck=t.state==='תקוע';
   return `<article class="job ${done?'done':stuck?'stuck':t.urgent?'hot':''}"><div class="meta"><b class="st">${done?W('✓ เสร็จแล้ว','בוצע'):stuck?W('ติดปัญหา','תקוע'):t.urgent?W('❗ ด่วน','דחוף'):W('ต้องทำ','לביצוע')}</b><span dir="ltr">${dmy(done?t.upd:t.at)}</span></div>
   ${wl('ที่ไหน','איפה',t.placeTh,t.place)}${wl('อะไรเสีย','מה התקלה',t.faultTh,t.fault)}${wl('ต้องทำอะไร','מה לעשות',t.todoTh,t.todo)}
+  ${pics(t.pm,'รูปจากหัวหน้า · תמונות מהמנהל')}
   ${t.note?`<div class="ln"><span>ที่คุณเขียน · מה שכתבת</span><div class="h">${esc(t.note)}</div></div>`:''}
-  ${done?'':`<label class="f" for="n_${t.id}">${W('หมายเหตุ / ขาดอะไร','הערה / מה חסר')}</label><textarea id="n_${t.id}" lang="th"></textarea>
+  ${pics(t.pw,'รูปของคุณ · התמונות שלך')}
+  ${done?'':`<div style="font-weight:600;margin-top:18px">${W('รูปหลังซ่อม','תמונה אחרי התיקון')}</div>${adder(t.id)}<label class="f" for="n_${t.id}">${W('หมายเหตุ / ขาดอะไร','הערה / מה חסר')}</label><textarea id="n_${t.id}" lang="th"></textarea>
   <button class="big ok" onclick="report('${t.id}',true,this)">${W('✓ ทำเสร็จแล้ว','ביצעתי')}</button><button class="big red" onclick="report('${t.id}',false,this)">${W('ทำไม่ได้ / มีปัญหา','לא הצלחתי / יש בעיה')}</button>`}</article>`;
 }
 async function report(id,done,b){
   const note=val('n_'+id);
-  if(!done&&!note){$('n_'+id).focus();return toast(W('เขียนก่อนว่าติดปัญหาอะไร','צריך לכתוב מה הבעיה'))}
-  b.disabled=true;try{D=await call('report',{id,done,note});draw();toast(W('ส่งแล้ว ✓','נשלח'))}catch(e){b.disabled=false;fail(e)}
+  if(!done&&!note&&!picked(id).length){$('n_'+id).focus();return toast(W('เขียนก่อนว่าติดปัญหาอะไร','צריך לכתוב מה הבעיה'))}
+  b.disabled=true;try{const photos=await upload(id);D=await call('report',{id,done,note,photos});delete NEW[id];draw();toast(W('ส่งแล้ว ✓','נשלח'))}catch(e){b.disabled=false;fail(e)}
 }
+
+// ---------- תמונות
+let NEW={},SEEN={},picking=false,eye=null,queue=new Set(),qt=0; // NEW: chosen and not sent yet, by task. SEEN: already loaded
+const picked=k=>NEW[k]||[];
+const adder=k=>`<div class="add"><label>${two('📷 ถ่ายรูป','📷 צילום')}<input type="file" accept="image/*" capture="environment" onchange="pickPics('${k}',this)"></label><label>${two('🖼️ เลือกรูป','🖼️ מהגלריה')}<input type="file" accept="image/*" multiple onchange="pickPics('${k}',this)"></label></div><div class="ph" id="ph_${k}">${strip(k)}</div>`;
+const strip=k=>picked(k).map((p,i)=>`<button type="button" onclick="NEW['${k}'].splice(${i},1);$('ph_${k}').innerHTML=strip('${k}')" aria-label="הסרת התמונה"><img src="data:image/jpeg;base64,${p.b}" alt=""><span class="rm">✕</span></button>`).join('');
+async function shrink(f){ // a phone photo of several MB becomes a JPEG of up to about 300 KB
+  const u=URL.createObjectURL(f);
+  try{
+    const im=new Image();im.src=u;await im.decode();
+    for(const [m,q] of [[1400,.72],[1200,.62],[1000,.5],[800,.45]]){
+      const z=Math.min(1,m/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*z));c.height=Math.max(1,Math.round(im.naturalHeight*z));
+      const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
+      const b=c.toDataURL('image/jpeg',q).split(',')[1];if(b.length<400000)return b;
+    }
+    throw 0;
+  }finally{URL.revokeObjectURL(u)}
+}
+async function pickPics(k,i){
+  const fs=[...i.files];i.value='';if(!fs.length)return;const a=NEW[k]=picked(k);picking=true;$('wait').hidden=false;
+  for(const f of fs){
+    if(a.length>=4){toast(two('ส่งได้ไม่เกิน 4 รูป','אפשר עד 4 תמונות'));break}
+    try{a.push({id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,8),b:await shrink(f)})}catch(e){toast(two('เปิดรูปนี้ไม่ได้','לא הצלחנו לפתוח את התמונה'))}
+  }
+  picking=false;if(!busy)$('wait').hidden=true;if($('ph_'+k))$('ph_'+k).innerHTML=strip(k);
+}
+async function upload(k){const a=picked(k);for(let i=0;i<a.length;i++)if(!a[i].up){toast(two(`กำลังส่งรูป ${i+1}/${a.length}`,`שולח תמונה ${i+1} מתוך ${a.length}`));await call('photo',{id:a[i].id,b:a[i].b});a[i].up=true;SEEN[a[i].id]=a[i].b}return a.map(p=>p.id)}
+function show(id){document.querySelectorAll(`[data-p="${id}"]`).forEach(b=>{if(!b.firstChild)b.innerHTML=`<img src="data:image/jpeg;base64,${SEEN[id]}" alt="">`})}
+function watchPics(){
+  if(eye)eye.disconnect();
+  eye=new IntersectionObserver(l=>l.forEach(e=>{if(e.isIntersecting){eye.unobserve(e.target);const id=e.target.dataset.p;if(SEEN[id])show(id);else{queue.add(id);clearTimeout(qt);qt=setTimeout(loadPics,80)}}}),{rootMargin:'200px'});
+  document.querySelectorAll('[data-p]').forEach(b=>eye.observe(b));
+}
+async function loadPics(){
+  let c=null;try{c=await caches.open('pics')}catch(e){}
+  const miss=[];
+  for(const id of [...queue]){queue.delete(id);const r=c&&await c.match(id).catch(()=>null);if(r){SEEN[id]=await r.text();show(id)}else miss.push(id)}
+  while(miss.length){const part=miss.splice(0,4);try{const o=await call('pics',{ids:part},true);for(const id in o){SEEN[id]=o[id];show(id);if(c)c.put(id,new Response(o[id])).catch(()=>{})}}catch(e){return}}
+}
+function zoom(id){if(!SEEN[id])return;const z=document.createElement('button');z.id='zoom';z.setAttribute('aria-label','סגירה');z.innerHTML=`<img src="data:image/jpeg;base64,${SEEN[id]}" alt="">`;z.onclick=()=>z.remove();document.body.appendChild(z);z.focus()}
 
 // ---------- מנהל
 const ml=(he,h,t)=>h?`<div class="ln"><span>${he}</span><div class="h">${esc(h)}</div><div class="t x" lang="th">${esc(t||'לא תורגם')}</div></div>`:'';
 function mjob(t){
   const c={'בוצע':'done','תקוע':'stuck','בוטל':'done'}[t.state]||(t.urgent?'hot':''),p=D.people.find(x=>x.n===t.n);
   return `<article class="job mg ${c}"><div class="meta"><b class="st">${{'בוצע':'✓ בוצע','תקוע':'העובד נתקע','בוטל':'בוטל'}[t.state]||(t.urgent?'❗ דחוף, מחכה לביצוע':'מחכה לביצוע')}</b><span>${esc(p&&p.he||'')} ${t.n} · <bdi>${dmy(t.state==='פתוח'?t.at:t.upd)}</bdi></span></div>
-  ${ml('איפה',t.place,t.placeTh)}${ml('מה התקלה',t.fault,t.faultTh)}${ml('מה לעשות',t.todo,t.todoTh)}
+  ${ml('איפה',t.place,t.placeTh)}${ml('מה התקלה',t.fault,t.faultTh)}${ml('מה לעשות',t.todo,t.todoTh)}${pics(t.pm,'התמונות ששלחת')}
   ${t.note?`<div class="ln"><span>העובד כתב</span><div class="h">${esc(t.noteHe||t.note)}</div>${t.noteHe&&t.noteHe!==t.note?`<div class="t x" lang="th">${esc(t.note)}</div>`:''}</div>`:''}
+  ${pics(t.pw,'תמונות מהעובד')}
   <div class="acts">${t.state==='פתוח'?'':`<button onclick="act('reopen','${t.id}')">לפתוח שוב</button>`}${t.state==='פתוח'||t.state==='תקוע'?`<button onclick="if(confirm('לבטל את המשימה?'))act('cancel','${t.id}')">ביטול</button>`:''}</div></article>`;
 }
 async function act(f,id){try{D=await call(f,{id});draw()}catch(e){fail(e)}}
@@ -112,6 +159,7 @@ function form(){
   const fld=(k,he,kind,tag)=>`<label class="f" for="i_${k}">${he}</label>${tag?`<input id="i_${k}" value="${esc(F[k])}">`:`<textarea id="i_${k}">${esc(F[k])}</textarea>`}<div class="chips">${ws(kind).map(w=>`<button type="button" data-w="${esc(w)}" onclick="chip('${k}',this)">${esc(w)}</button>`).join('')}</div>`;
   app(top_()+`<main><h2>משימה חדשה</h2>${D.people.length>1?`<div class="chips">${D.people.map(p=>`<button aria-pressed="${p.n===F.n}" onclick="keep();F.n=${p.n};form()">${esc(p.he)} ${p.n}</button>`).join('')}</div>`:D.people[0]?`<p>לעובד: <b>${esc(D.people[0].he)} ${D.people[0].n}</b></p>`:'<p class="err">אין עובד פעיל בגיליון.</p>'}
   ${fld('place','איפה התקלה?','מקום',1)}${fld('fault','מה התקלה?','תקלה')}${fld('todo','מה לעשות?','פעולה')}
+  <p class="f" style="font-weight:600;margin:18px 0 0">תמונות של הבעיה</p>${adder('new')}
   <label class="urg"><input type="checkbox" id="i_urg" ${F.urgent?'checked':''}>דחוף</label>
   <button class="big" id="pvb" onclick="preview()">תרגום לתאילנדית</button><div id="pv"></div></main>`+nav([['new','משימה חדשה'],['open','פתוחות ('+D.open.length+')'],['done','היסטוריה']]));
 }
@@ -130,7 +178,7 @@ async function preview(){
 async function send(){
   keep();if(JSON.stringify({place:F.place,fault:F.fault,todo:F.todo})!==PV.q){toast('הטקסט השתנה, מתרגמים שוב');return preview()}
   const b=$('snd');b.disabled=true;
-  try{D=await call('send',{...F,id:PV.id});F=null;PV=null;TAB='open';draw();toast('נשלח לעובד ✓')}catch(e){b.disabled=false;fail(e)}
+  try{const photos=await upload('new');D=await call('send',{...F,id:PV.id,photos});delete NEW.new;F=null;PV=null;TAB='open';draw();toast('נשלח לעובד ✓')}catch(e){b.disabled=false;fail(e)}
 }
 
 // ---------- התראות
