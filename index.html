@@ -116,13 +116,14 @@ function form(){
   <button class="big" id="pvb" onclick="preview()">תרגום לתאילנדית</button><div id="pv"></div></main>`+nav([['new','משימה חדשה'],['open','פתוחות ('+D.open.length+')'],['done','היסטוריה']]));
 }
 function chip(k,b){const i=$('i_'+k),w=b.dataset.w;i.value=k==='place'||!i.value.trim()?w:i.value.trim().replace(/[,.]$/,'')+', '+w}
+const ready=x=>x.split(/[,\n]/).map(p=>p.trim()).filter(Boolean).every(p=>D.words.some(w=>w[1]===p)); // only ready-made phrases: nothing to check
 async function preview(){
   keep();const b=$('pvb');b.disabled=true;
   try{const q={place:F.place,fault:F.fault,todo:F.todo};PV={q:JSON.stringify(q),id:'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)};
     const r=await call('preview',q),N={place:'איפה',fault:'מה התקלה',todo:'מה לעשות'};
     if(!$('pv'))return;
     const miss=Object.keys(N).some(k=>r[k].he&&!r[k].th);
-    $('pv').innerHTML=`<h2>כך העובד יראה</h2><div class="job">${Object.keys(N).filter(k=>r[k].he).map(k=>`<div class="ln"><span>${N[k]}</span><div class="t" lang="th">${esc(r[k].th||'—')}</div><div class="h">${esc(r[k].he)}</div>${r[k].back?`<small class="o">בתרגום חזרה: ${esc(r[k].back)}</small>`:''}</div>`).join('')}</div>
+    $('pv').innerHTML=`<h2>כך העובד יראה</h2><div class="job">${Object.keys(N).filter(k=>r[k].he).map(k=>`<div class="ln"><span>${N[k]}</span><div class="t" lang="th">${esc(r[k].th||'—')}</div><div class="h">${esc(r[k].he)}</div>${r[k].back&&!ready(r[k].he)?`<small class="o">בתרגום חזרה: ${esc(r[k].back)}</small>`:''}</div>`).join('')}</div>
     ${miss?'<div class="note warn">חלק מהטקסט לא תורגם. אפשר לנסות שוב, או לשלוח והעובד יראה שם עברית.</div>':''}<button class="big ok" id="snd" onclick="send()">שליחה לעובד</button><p>אם התרגום חזרה לא נכון, כדאי לנסח בעברית במשפט קצר ופשוט יותר ולתרגם שוב.</p>`;
     $('pv').scrollIntoView({behavior:'smooth'})}catch(e){fail(e)}finally{b.disabled=false}
 }
