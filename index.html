@@ -82,7 +82,7 @@ const top_=()=>`<div class="top"><div><b>🔧 ${D.m?esc(D.he):esc(D.th||D.he)+' 
 const nav=t=>`<nav class="tabs"><div>${t.map(x=>`<button aria-pressed="${TAB===x[0]}" onclick="go('${x[0]}')">${x[1]}</button>`).join('')}</div></nav>`;
 function go(t){keep();SENT=null;TAB=t;draw();if(t!=='new')refresh()}
 async function refresh(){try{const d=await call('data',{},true);const same=JSON.stringify([d.open,d.done])===JSON.stringify([D.open,D.done]);D=d;if(!same&&!typing())draw()}catch(e){}}
-const typing=()=>TAB==='new'||[...document.querySelectorAll('textarea')].some(x=>x.value.trim()||x===document.activeElement)||Object.values(NEW).some(a=>a.length)||picking||!!$('zoom')||document.activeElement===$('tel')&&!!$('tel');
+const typing=()=>TAB==='new'||[...document.querySelectorAll('textarea')].some(x=>x.value.trim()||x===document.activeElement)||Object.values(NEW).some(a=>a.length)||picking||!!$('zoom');
 
 // ---------- עובד: תאילנדית גדול, שורת המקור בעברית מתחת
 const pics=(a,h)=>a&&a.length?`<div class="ln"><span>${h}</span><div class="ph">${a.map(x=>`<button data-p="${esc(x)}" onclick="zoom('${esc(x)}')" aria-label="תמונה"></button>`).join('')}</div></div>`:'';
@@ -162,13 +162,11 @@ function waText(t){
   return [(t.urgent?'❗ ด่วน · ':'')+'🔧 มีงานซ่อมใหม่',L('ที่ไหน',t.placeTh||t.place),L('อะไรเสีย',t.faultTh||t.fault),L('ต้องทำ',t.todoTh||t.todo),n?`📷 มีรูป ${n} รูปในแอป`:'','',
     (t.urgent?'❗ דחוף · ':'')+'משימת אחזקה חדשה',L('איפה',t.place),L('מה התקלה',t.fault),L('מה לעשות',t.todo),'','เปิดดูงาน · לפתיחת המשימה:',location.origin+location.pathname].filter((x,i,a)=>x||a[i-1]).join('\n');
 }
-const waTel=n=>{let p=(store.get('waTel'+n)||'').replace(/\D/g,'');return p.startsWith('00')?p.slice(2):p.startsWith('0')?'972'+p.slice(1):p};
-const waUrl=t=>`https://wa.me/${waTel(t.n)}?text=${encodeURIComponent(waText(t))}`;
+const waUrl=t=>`https://wa.me/?text=${encodeURIComponent(waText(t))}`;
 function sentBox(){
   const t=SENT&&D.open.find(x=>x.id===SENT);if(!t||TAB!=='open')return'';
   return `<section class="sent"><h2>✓ המשימה נשלחה לעובד</h2><p>אפשר לשלוח לו גם הודעה בוואטסאפ, עם תקציר וקישור.</p>
   <a class="wa" id="waGo" href="${esc(waUrl(t))}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm-5 9h2v2H7Zm4 0h2v2h-2Zm4 0h2v2h-2Z" fill-rule="evenodd"/></svg>שליחה בוואטסאפ</a>
-  <label class="f" for="tel">הטלפון של העובד (לא חובה, נשמר בטלפון הזה)</label><input id="tel" type="tel" inputmode="tel" dir="ltr" value="${esc(store.get('waTel'+t.n)||'')}" oninput="store.set('waTel${t.n}',this.value.trim()||null);$('waGo').href=waUrl(D.open.find(x=>x.id===SENT))">
   <button class="big alt" onclick="SENT=null;draw()">סיום</button></section>`;
 }
 const blank=()=>({n:D.people[0]&&D.people[0].n,place:'',fault:'',todo:'',urgent:false});
