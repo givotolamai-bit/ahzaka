@@ -12,7 +12,7 @@ function doPost(e) {
   var out;
   try {
     var r = JSON.parse(e.postData.contents), q = r.q || {};
-    var F = {data: apiData, preview: apiPreview, send: apiSend, report: apiReport, cancel: apiCancel, reopen: apiReopen};
+    var F = {data: apiData, preview: apiPreview, send: apiSend, report: apiReport, cancel: apiCancel, reopen: apiReopen, sub: apiSub};
     if (r.f === 'login') out = {ok: apiLogin(q)};
     else if (F.hasOwnProperty(r.f)) out = {ok: F[r.f](who(r.t), q)};
     else throw new Error('בקשה לא מוכרת.');
@@ -27,7 +27,7 @@ function rows(n) {
   return v.map(function (r, i) { var o = {row: i + 2}; h.forEach(function (k, j) { o[k] = r[j]; }); return o; });
 }
 function str(v) { return v instanceof Date ? Utilities.formatDate(v, TZ, 'yyyy-MM-dd HH:mm') : String(v === null || v === undefined ? '' : v); }
-function safe(v) { v = str(v); return /^[=+\-@']/.test(v) ? "'" + v : v; } // text only, never a formula
+function safe(v) { v = str(v); return v ? "'" + v : ''; } // always text: never a formula, a date or a number
 function now() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'); }
 function put(name, rec) { var s = tab(name), h = s.getRange(1, 1, 1, s.getLastColumn()).getValues()[0]; s.appendRow(h.map(function (k) { return k in rec ? safe(rec[k]) : ''; })); }
 function fill(name, row, rec) { var s = tab(name), h = s.getRange(1, 1, 1, s.getLastColumn()).getValues()[0]; for (var k in rec) s.getRange(row, h.indexOf(k) + 1).setValue(safe(rec[k])); }
@@ -44,7 +44,8 @@ function sign(x) { return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha
 function setup() { // run once from the editor: approves access and connects the code cell
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'codeTyped') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('codeTyped').forSpreadsheet(SHEET).onEdit().create();
-  secret(); absorb();
+  secret(); absorb(); keys();
+  UrlFetchApp.getRequest('https://fcm.googleapis.com/'); // asks for the permission to send notifications
   if (!props().getProperty('code')) tab(CODE).getRange(STATUS_CELL).setValue('מוכן. אפשר לכתוב קוד במשבצת הצהובה');
 }
 function codeTyped(e) { // runs by itself the moment the code is typed in the sheet
@@ -56,7 +57,7 @@ function absorb() { // takes the code out of the sheet and keeps only its finger
   c.setNumberFormat('@').clearContent();
   if (k.length < 4) { s.getRange(STATUS_CELL).setValue('✗ הקוד קצר מדי. צריך לפחות 4 תווים'); }
   else {
-    props().setProperty('code', sign('code|' + k)); CacheService.getScriptCache().remove('bad');
+    props().setProperty('code', sign('code|' + k)); dropSubs('m'); CacheService.getScriptCache().remove('bad');
     s.getRange(STATUS_CELL).setValue('✓ הקוד נשמר ונמחק מהגיליון, ' + now());
   }
   SpreadsheetApp.flush();
@@ -110,6 +111,7 @@ function apiData(u) {
   var open = T.filter(function (t) { return t.state === 'פתוח' || t.state === 'תקוע'; }), rest = T.filter(function (t) { return open.indexOf(t) < 0; });
   o.open = open; o.done = rest.sort(function (a, b) { return a.upd < b.upd ? 1 : -1; }).slice(0, u.m ? 100 : 15);
   o.open.concat(o.done).forEach(function (t) { delete t.row; });
+  o.key = keys().pub;
   if (u.m) { o.people = people(); o.words = dict().map(function (d) { return [d.kind, d.he]; }); }
   return o;
 }
@@ -134,6 +136,7 @@ function apiSend(u, q) {
     put('משימות', {'מזהה': id, 'נשלח': now(), 'עובד': +q.n, 'דחוף': q.urgent ? 'כן' : '', 'איפה': o.place, 'מה התקלה': o.fault, 'מה לעשות': o.todo,
       'איפה (ไทย)': th.place, 'מה התקלה (ไทย)': th.fault, 'מה לעשות (ไทย)': th.todo, 'מצב': 'פתוח', 'עודכן': now()});
   });
+  notify(String(+q.n));
   return apiData(u);
 }
 function change(id, from, rec, n) {
@@ -148,6 +151,7 @@ function apiReport(u, q) { // the worker: done, or stuck
   need(u, false); var note = String(q.note || '').trim().slice(0, 800);
   if (!q.done && !note) throw new Error('צריך לכתוב מה הבעיה.');
   change(q.id, ['פתוח', 'תקוע'], {'מצב': q.done ? 'בוצע' : 'תקוע', 'הערת העובד': note, 'הערת העובד בעברית': note ? toHebrew(note) : ''}, u.n);
+  notify('m');
   return apiData(u);
 }
 function apiCancel(u, q) { need(u, true); change(q.id, ['פתוח', 'תקוע'], {'מצב': 'בוטל'}); return apiData(u); }
@@ -186,4 +190,65 @@ function spoken(t) {
     [/ชำรุด(เสียหาย)?/g, 'เสีย'], [/รั่วไหล/g, 'รั่ว'], [/เนื่องจาก/g, 'เพราะ'], [/จำเป็นต้อง/g, 'ต้อง'], [/ขณะนี้/g, 'ตอนนี้'], [/ทันที/g, 'เลย'], [/อย่างไรก็ตาม/g, 'แต่'],
     [/ดังกล่าว/g, 'นั้น'], [/บริเวณ/g, 'แถว'], [/ท่าน/g, 'คุณ'], [/หากว่า|หาก/g, 'ถ้า'], [/และ\/หรือ/g, 'หรือ'], [/อย่างไร/g, 'ยังไง']].forEach(function (r) { t = t.replace(r[0], r[1]); });
   return t.replace(/\s+/g, ' ').trim();
+}
+
+// ---------- התראות (Web Push, בלי תוכן: הטלפון רק מציג שיש חדש)
+var HOSTS = /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)\//;
+function apiSub(u, q) {
+  var e = String(q.endpoint || ''), id = u.m ? 'm' : String(u.n);
+  if (!HOSTS.test(e) || e.length > 2000) throw new Error('הטלפון הזה לא תומך בהתראות.');
+  locked(function () {
+    var h = sign(e).slice(0, 16), P = props(), all = P.getProperties();
+    Object.keys(all).forEach(function (k) { if (k.indexOf('sub|') === 0 && k.split('|')[2] === h) P.deleteProperty(k); }); // one phone, one person
+    if (q.off) return;
+    var mine = Object.keys(all).filter(function (k) { return k.indexOf('sub|' + id + '|') === 0; });
+    if (mine.length >= 6) P.deleteProperty(mine[0]);
+    P.setProperty('sub|' + id + '|' + h, e);
+  });
+  return {on: !q.off};
+}
+function dropSubs(id) { var P = props(); Object.keys(P.getProperties()).forEach(function (k) { if (k.indexOf('sub|' + id + '|') === 0) P.deleteProperty(k); }); }
+function notify(id) { // a notification that fails never stops the task itself
+  try {
+    var P = props(), all = P.getProperties();
+    Object.keys(all).filter(function (k) { return k.indexOf('sub|' + id + '|') === 0; }).forEach(function (k) {
+      try {
+        var c = UrlFetchApp.fetch(all[k], {method: 'post', payload: '', headers: {TTL: '86400', Urgency: 'high', Authorization: vapid(all[k].split('/').slice(0, 3).join('/'))}, muteHttpExceptions: true}).getResponseCode();
+        if (c === 404 || c === 410) P.deleteProperty(k); else if (c >= 300) console.warn('push ' + c);
+      } catch (e) { console.warn('push ' + e.message); }
+    });
+  } catch (e) { console.warn('push ' + e.message); }
+}
+// P-256, for signing the notifications
+var EP = BigInt('0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff'), EN = BigInt('0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551');
+var EG = [BigInt('0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'), BigInt('0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5')];
+function mod(a, m) { a %= m; return a < 0 ? a + m : a; }
+function inv(a, m) { var r = m, n = mod(a, m), t = BigInt(0), u = BigInt(1); while (n) { var q = r / n, x = r - q * n, y = t - q * u; r = n; n = x; t = u; u = y; } return mod(t, m); }
+function add(a, b) {
+  if (!a) return b; if (!b) return a;
+  if (a[0] === b[0] && a[1] !== b[1]) return null;
+  var l = a[0] === b[0] ? (BigInt(3) * a[0] * a[0] - BigInt(3)) * inv(BigInt(2) * a[1], EP) : (b[1] - a[1]) * inv(b[0] - a[0], EP);
+  l = mod(l, EP); var x = mod(l * l - a[0] - b[0], EP); return [x, mod(l * (a[0] - x) - a[1], EP)];
+}
+function mul(k) { var r = null, g = EG; while (k) { if (k & BigInt(1)) r = add(r, g); g = add(g, g); k >>= BigInt(1); } return r; }
+function hex(n) { return n.toString(16).padStart(64, '0'); }
+function bytesHex(b) { return b.map(function (x) { return ((x + 256) % 256).toString(16).padStart(2, '0'); }).join(''); }
+function b64hex(h) { return Utilities.base64EncodeWebSafe(h.match(/../g).map(function (x) { var n = parseInt(x, 16); return n > 127 ? n - 256 : n; })).replace(/=+$/, ''); }
+function b64str(s) { return Utilities.base64EncodeWebSafe(s, Utilities.Charset.UTF_8).replace(/=+$/, ''); }
+function sha(s) { return bytesHex(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8)); }
+function keys() {
+  var P = props(), d = P.getProperty('vapid'), pub = P.getProperty('vapidPub');
+  if (!d || !pub) {
+    d = hex(mod(BigInt('0x' + sha(Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid())), EN - BigInt(1)) + BigInt(1));
+    var q = mul(BigInt('0x' + d)); pub = b64hex('04' + hex(q[0]) + hex(q[1]));
+    P.setProperties({vapid: d, vapidPub: pub});
+  }
+  return {d: d, pub: pub};
+}
+function vapid(aud) {
+  var c = CacheService.getScriptCache(), hit = c.get('jwt|' + aud); if (hit) return hit;
+  var K = keys(), d = BigInt('0x' + K.d), m = b64str('{"typ":"JWT","alg":"ES256"}') + '.' + b64str(JSON.stringify({aud: aud, exp: Math.floor(Date.now() / 1000) + 43200, sub: APP}));
+  var z = BigInt('0x' + sha(m)), k = mod(BigInt('0x' + bytesHex(Utilities.computeHmacSha256Signature(m, K.d, Utilities.Charset.UTF_8))), EN - BigInt(1)) + BigInt(1);
+  var r = mod(mul(k)[0], EN), s = mod(inv(k, EN) * (z + r * d), EN);
+  var out = 'vapid t=' + m + '.' + b64hex(hex(r) + hex(s)) + ', k=' + K.pub; c.put('jwt|' + aud, out, 21600); return out;
 }
