@@ -47,7 +47,8 @@ function toast(h){const d=document.createElement('div');d.className='toast';d.se
 async function call(f,q,quiet){
   if(!quiet){busy++;$('wait').hidden=false}
   try{
-    let j;try{j=await(await fetch(API,{method:'POST',body:JSON.stringify({f,t:T,q:q||{}}),credentials:'omit'})).json()}catch(e){throw new Error('אין חיבור. נסו שוב.|ไม่มีเน็ต ลองใหม่')}
+    let j;const go=async()=>(await fetch(API,{method:'POST',body:JSON.stringify({f,t:T,q:q||{}}),credentials:'omit'})).json(); // sending twice is safe: the server knows each id
+    try{j=await go().catch(()=>new Promise(r=>setTimeout(r,1200)).then(go))}catch(e){throw new Error('אין חיבור. נסו שוב.|ไม่มีเน็ต ลองใหม่')}
     if(j.err){if(j.out)out();throw new Error(j.err)}
     return j.ok;
   }finally{if(!quiet&&!--busy)$('wait').hidden=true}
