@@ -12,7 +12,7 @@ function doPost(e) {
   var out;
   try {
     var r = JSON.parse(e.postData.contents), q = r.q || {};
-    var F = {data: apiData, preview: apiPreview, send: apiSend, report: apiReport, cancel: apiCancel, reopen: apiReopen, sub: apiSub};
+    var F = {data: apiData, preview: apiPreview, send: apiSend, report: apiReport, cancel: apiCancel, reopen: apiReopen, sub: apiSub, photo: apiPhoto, pics: apiPics};
     if (r.f === 'login') out = {ok: apiLogin(q)};
     else if (F.hasOwnProperty(r.f)) out = {ok: F[r.f](who(r.t), q)};
     else throw new Error('בקשה לא מוכרת.');
@@ -98,7 +98,7 @@ function tasks() {
     return {row: r.row, id: str(r['מזהה']), at: str(r['נשלח']), n: +r['עובד'], urgent: r['דחוף'] === 'כן',
       place: str(r['איפה']), fault: str(r['מה התקלה']), todo: str(r['מה לעשות']),
       placeTh: str(r['איפה (ไทย)']), faultTh: str(r['מה התקלה (ไทย)']), todoTh: str(r['מה לעשות (ไทย)']),
-      state: str(r['מצב']), upd: str(r['עודכן']), note: str(r['הערת העובד']), noteHe: str(r['הערת העובד בעברית'])};
+      state: str(r['מצב']), upd: str(r['עודכן']), note: str(r['הערת העובד']), noteHe: str(r['הערת העובד בעברית']), pm: ids(r['תמונות מנהל']), pw: ids(r['תמונות עובד'])};
   });
 }
 function dict() {
@@ -134,28 +134,57 @@ function apiSend(u, q) {
   locked(function () {
     if (tasks().some(function (t) { return t.id === id; })) return; // sent twice
     put('משימות', {'מזהה': id, 'נשלח': now(), 'עובד': +q.n, 'דחוף': q.urgent ? 'כן' : '', 'איפה': o.place, 'מה התקלה': o.fault, 'מה לעשות': o.todo,
-      'איפה (ไทย)': th.place, 'מה התקלה (ไทย)': th.fault, 'מה לעשות (ไทย)': th.todo, 'מצב': 'פתוח', 'עודכן': now()});
+      'איפה (ไทย)': th.place, 'מה התקלה (ไทย)': th.fault, 'מה לעשות (ไทย)': th.todo, 'מצב': 'פתוח', 'עודכן': now(), 'תמונות מנהל': kept(q.photos, u).join(',')});
   });
   notify(String(+q.n));
   return apiData(u);
 }
-function change(id, from, rec, n) {
+function change(id, from, rec, n, pics) {
   locked(function () {
     var t = tasks().filter(function (x) { return x.id === String(id) && (!n || x.n === n); })[0];
     if (!t) throw new Error('המשימה לא נמצאה.');
     if (from.indexOf(t.state) < 0) return; // already changed
+    if (pics && pics.length) rec['תמונות עובד'] = t.pw.concat(pics).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(',');
     rec['עודכן'] = now(); fill('משימות', t.row, rec);
   });
 }
 function apiReport(u, q) { // the worker: done, or stuck
   need(u, false); var note = String(q.note || '').trim().slice(0, 800);
-  if (!q.done && !note) throw new Error('צריך לכתוב מה הבעיה.');
-  change(q.id, ['פתוח', 'תקוע'], {'מצב': q.done ? 'בוצע' : 'תקוע', 'הערת העובד': note, 'הערת העובד בעברית': note ? toHebrew(note) : ''}, u.n);
+  if (!q.done && !note && !(q.photos || []).length) throw new Error('צריך לכתוב מה הבעיה.');
+  change(q.id, ['פתוח', 'תקוע'], {'מצב': q.done ? 'בוצע' : 'תקוע', 'הערת העובד': note, 'הערת העובד בעברית': note ? toHebrew(note) : ''}, u.n, kept(q.photos, u));
   notify('m');
   return apiData(u);
 }
 function apiCancel(u, q) { need(u, true); change(q.id, ['פתוח', 'תקוע'], {'מצב': 'בוטל'}); return apiData(u); }
 function apiReopen(u, q) { need(u, true); change(q.id, ['בוצע', 'תקוע', 'בוטל'], {'מצב': 'פתוח'}); return apiData(u); }
+
+// ---------- תמונות (בקובץ נפרד, שורה לכל תמונה, חתוכה לתאים שמתחילים ב-"x:")
+var PICS = '1-kMtvIuRH2oEJk-OGWM5aGXmw6CbY2nKBjOSHnba_uE', PIC_ID = /^p[a-z0-9]{8,24}$/;
+function ids(v) { return str(v).split(',').filter(function (x) { return PIC_ID.test(x); }); }
+function picTab() { return SpreadsheetApp.openById(PICS).getSheetByName('תמונות'); }
+function picIndex(s) { var n = s.getLastRow() - 1, o = {}; if (n > 0) s.getRange(2, 1, n, 2).getValues().forEach(function (r, i) { o[r[0]] = {row: i + 2, by: str(r[1])}; }); return o; }
+function apiPhoto(u, q) {
+  var id = String(q.id || ''), b = q.b, by = u.m ? 'מנהל' : String(u.n);
+  if (!PIC_ID.test(id) || typeof b !== 'string' || b.length < 200 || b.length > 445000 || b.slice(0, 4) !== '/9j/' || !/^[A-Za-z0-9+\/=]+$/.test(b)) throw new Error('התמונה לא תקינה.');
+  locked(function () {
+    var s = picTab(); if (picIndex(s)[id]) return; // sent twice
+    s.appendRow([id, "'" + by, "'" + now()].concat(b.match(/.{1,45000}/g).map(function (x) { return 'x:' + x; })));
+  });
+  return {id: id};
+}
+function kept(a, u) { // only photos that this person really uploaded
+  a = (Array.isArray(a) ? a : []).map(String).slice(0, 6); if (!a.length) return [];
+  var o = picIndex(picTab()), by = u.m ? 'מנהל' : String(u.n);
+  return a.filter(function (x) { return o[x] && o[x].by === by; });
+}
+function apiPics(u, q) { // the worker gets only photos of his own tasks
+  var want = (Array.isArray(q.ids) ? q.ids : []).map(String).slice(0, 6), ok = {}, out = {};
+  tasks().forEach(function (t) { if (u.m || t.n === u.n && t.state !== 'בוטל') t.pm.concat(t.pw).forEach(function (x) { ok[x] = 1; }); });
+  want = want.filter(function (x) { return ok[x]; }); if (!want.length) return out;
+  var s = picTab(), o = picIndex(s);
+  want.forEach(function (x) { if (o[x]) out[x] = s.getRange(o[x].row, 4, 1, 10).getValues()[0].filter(String).map(function (c) { return String(c).slice(2); }).join(''); });
+  return out;
+}
 
 // ---------- תרגום
 function tr(x, a, b) { try { return LanguageApp.translate(x, a, b); } catch (e) { return ''; } }
