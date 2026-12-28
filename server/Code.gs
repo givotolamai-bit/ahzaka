@@ -98,8 +98,12 @@ function tasks() {
     return {row: r.row, id: str(r['מזהה']), at: str(r['נשלח']), n: +r['עובד'], urgent: r['דחוף'] === 'כן',
       place: str(r['איפה']), fault: str(r['מה התקלה']), todo: str(r['מה לעשות']),
       placeTh: str(r['איפה (ไทย)']), faultTh: str(r['מה התקלה (ไทย)']), todoTh: str(r['מה לעשות (ไทย)']),
-      state: str(r['מצב']), upd: str(r['עודכן']), note: str(r['הערת העובד']), noteHe: str(r['הערת העובד בעברית']), pm: ids(r['תמונות מנהל']), pw: ids(r['תמונות עובד'])};
+      state: str(r['מצב']), upd: str(r['עודכן']), note: str(r['הערת העובד']), noteHe: str(r['הערת העובד בעברית']), pm: ids(r['תמונות מנהל']), pw: ids(r['תמונות עובד']), rep: str(r['מי דיווח']), repTh: str(r['מי דיווח (ไทย)'])};
   });
+}
+function reporters() { // who told the manager about the fault, and where each one works
+  return rows('מדווחים').filter(function (r) { return str(r['שם']).trim() && str(r['פעיל']).trim() !== 'לא'; })
+    .map(function (r) { return {he: str(r['שם']).trim(), th: str(r['שם בתאילנדית']).trim(), at: str(r['מקום']).split(',').map(norm).filter(String)}; });
 }
 function dict() {
   return rows('מילון').filter(function (r) { return r['עברית'] && r['תאילנדית']; })
@@ -112,7 +116,7 @@ function apiData(u) {
   o.open = open; o.done = rest.sort(function (a, b) { return a.upd < b.upd ? 1 : -1; }).slice(0, u.m ? 100 : 15);
   o.open.concat(o.done).forEach(function (t) { delete t.row; });
   o.key = keys().pub;
-  if (u.m) { o.people = people(); o.words = dict().map(function (d) { return [d.kind, d.he]; }); }
+  if (u.m) { o.people = people(); o.reps = reporters(); o.words = dict().map(function (d) { return [d.kind, d.he]; }); }
   return o;
 }
 function clean(q) {
@@ -130,11 +134,12 @@ function apiSend(u, q) {
   need(u, true); var o = clean(q), id = String(q.id || ''), D = dict();
   if (!/^a[a-z0-9]{6,20}$/.test(id)) throw new Error('בקשה לא תקינה.');
   if (!people().some(function (p) { return p.n === +q.n; })) throw new Error('צריך לבחור עובד.');
+  var rep = reporters().filter(function (x) { return x.he === String(q.rep || ''); })[0] || {he: '', th: ''};
   var th = {}; ['place', 'fault', 'todo'].forEach(function (k) { th[k] = toThai(o[k], D); });
   locked(function () {
     if (tasks().some(function (t) { return t.id === id; })) return; // sent twice
     put('משימות', {'מזהה': id, 'נשלח': now(), 'עובד': +q.n, 'דחוף': q.urgent ? 'כן' : '', 'איפה': o.place, 'מה התקלה': o.fault, 'מה לעשות': o.todo,
-      'איפה (ไทย)': th.place, 'מה התקלה (ไทย)': th.fault, 'מה לעשות (ไทย)': th.todo, 'מצב': 'פתוח', 'עודכן': now(), 'תמונות מנהל': kept(q.photos, u).join(',')});
+      'איפה (ไทย)': th.place, 'מה התקלה (ไทย)': th.fault, 'מה לעשות (ไทย)': th.todo, 'מצב': 'פתוח', 'עודכן': now(), 'מי דיווח': rep.he, 'מי דיווח (ไทย)': rep.th, 'תמונות מנהל': kept(q.photos, u).join(',')});
   });
   notify(String(+q.n));
   return apiData(u);
@@ -197,7 +202,7 @@ function toThai(x, D) {
   var failed = false;
   var lines = String(x).split('\n').map(function (line) {
     return line.split(/\s*[,;]\s*|\.\s+|\.$/).map(norm).filter(String).map(function (p) {
-      var hit = D.filter(function (d) { return d.he === p; })[0];
+      var hit = D.filter(function (d) { return d.he === p || bare(d.he) === p; })[0];
       if (hit) return hit.th;
       if (!/[\u0590-\u05FF]/.test(p)) return p;
       var t = tr(names(p, D), 'iw', 'th'); if (!t) failed = true;
@@ -206,10 +211,11 @@ function toThai(x, D) {
   }).filter(String);
   return failed ? '' : lines.join('\n');
 }
+function bare(x) { return x.replace(/ \d{4}$/, ''); } // the place without the house number
 function names(p, D) {
   var at = {'': '', 'ב': 'ที่', 'ל': 'ไปที่', 'מ': 'จาก', 'ה': '', 'ו': 'และ'};
-  D.filter(function (d) { return d.kind === 'מקום'; }).sort(function (a, b) { return b.he.length - a.he.length; }).forEach(function (d) {
-    var re = new RegExp('(^|[^\\u0590-\\u05FF])([בלמהו]?)' + d.he.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\u0590-\\u05FF])', 'g');
+  D.filter(function (d) { return d.kind === 'מקום' || d.kind === 'מילה'; }).sort(function (a, b) { return b.he.length - a.he.length; }).forEach(function (d) {
+    var re = new RegExp('(^|[^\\u0590-\\u05FF])([בלמהו]?)' + bare(d.he).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + (/ \d{4}$/.test(d.he) ? '(?: ?' + d.he.slice(-4) + ')?' : '') + '(?![\\u0590-\\u05FF])', 'g');
     p = p.replace(re, function (m, a, b) { return a + ' ' + at[b] + d.th + ' '; });
   });
   return p.replace(/\s+/g, ' ').trim();
