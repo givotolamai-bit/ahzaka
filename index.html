@@ -35,6 +35,7 @@ label.f{display:block;font-weight:600;margin-top:18px}input,textarea{display:blo
 #zoom{position:fixed;inset:0;z-index:30;border:0;padding:8px;background:#000e;display:grid;place-items:center;width:100%}#zoom img{max-width:100%;max-height:94vh}
 .wa{display:flex;align-items:center;justify-content:center;gap:10px;min-height:60px;border-radius:12px;background:#0b7a3b;color:#fff;font-weight:800;font-size:19px;text-decoration:none;padding:8px 14px;margin-top:12px;text-align:center}.wa svg{width:26px;height:26px;fill:currentColor;flex:none}.acts a{flex:1;display:grid;place-items:center;min-height:48px;border:2px solid #0b7a3b;border-radius:10px;color:#0b7a3b;font-weight:600;text-decoration:none;background:#fff}
 .sent{background:#dff3e2;border-radius:14px;padding:16px;margin-top:16px}.sent h2{margin:0 0 4px}.sent p{margin:0}
+select{display:block;width:100%;min-height:54px;border:2px solid var(--line);border-radius:12px;padding:8px 14px;font:inherit;font-size:19px;background:#fff;color:inherit;margin-top:4px}select:focus-visible{outline:3px solid #2f86c4;outline-offset:2px}
 </style></head><body><div id="app"></div><div class="wait" id="wait" hidden></div>
 <script>
 const API='https://script.google.com/macros/s/AKfycbxTB0Q6SVvQufnlcgxLJvLe1wwz8aqCHeCpn2Z-W8iDdo_TyPzN0yBsO7SoVhd942URwQ/exec';
@@ -90,7 +91,7 @@ const wl=(th,he,t,h)=>h?`<div class="ln"><span>${th} · ${he}</span><div class="
 function wjob(t){
   const done=t.state==='בוצע',stuck=t.state==='תקוע';
   return `<article class="job ${done?'done':stuck?'stuck':t.urgent?'hot':''}"><div class="meta"><b class="st">${done?W('✓ เสร็จแล้ว','בוצע'):stuck?W('ติดปัญหา','תקוע'):t.urgent?W('❗ ด่วน','דחוף'):W('ต้องทำ','לביצוע')}</b><span dir="ltr">${dmy(done?t.upd:t.at)}</span></div>
-  ${wl('ที่ไหน','איפה',t.placeTh,t.place)}${wl('อะไรเสีย','מה התקלה',t.faultTh,t.fault)}${wl('ต้องทำอะไร','מה לעשות',t.todoTh,t.todo)}
+  ${wl('ที่ไหน','איפה',t.placeTh,t.place)}${wl('อะไรเสีย','מה התקלה',t.faultTh,t.fault)}${wl('ต้องทำอะไร','מה לעשות',t.todoTh,t.todo)}${wl('ใครแจ้ง','מי דיווח',t.repTh!==t.rep?t.repTh:'',t.rep)}
   ${pics(t.pm,'รูปจากหัวหน้า · תמונות מהמנהל')}
   ${t.note?`<div class="ln"><span>ที่คุณเขียน · מה שכתבת</span><div class="h">${esc(t.note)}</div></div>`:''}
   ${pics(t.pw,'รูปของคุณ · התמונות שלך')}
@@ -148,7 +149,7 @@ const ml=(he,h,t)=>h?`<div class="ln"><span>${he}</span><div class="h">${esc(h)}
 function mjob(t){
   const c={'בוצע':'done','תקוע':'stuck','בוטל':'done'}[t.state]||(t.urgent?'hot':''),p=D.people.find(x=>x.n===t.n);
   return `<article class="job mg ${c}"><div class="meta"><b class="st">${{'בוצע':'✓ בוצע','תקוע':'העובד נתקע','בוטל':'בוטל'}[t.state]||(t.urgent?'❗ דחוף, מחכה לביצוע':'מחכה לביצוע')}</b><span>${esc(p&&p.he||'')} ${t.n} · <bdi>${dmy(t.state==='פתוח'?t.at:t.upd)}</bdi></span></div>
-  ${ml('איפה',t.place,t.placeTh)}${ml('מה התקלה',t.fault,t.faultTh)}${ml('מה לעשות',t.todo,t.todoTh)}${pics(t.pm,'התמונות ששלחת')}
+  ${ml('איפה',t.place,t.placeTh)}${ml('מה התקלה',t.fault,t.faultTh)}${ml('מה לעשות',t.todo,t.todoTh)}${t.rep?`<div class="ln"><span>מי דיווח</span><div class="h">${esc(t.rep)}</div></div>`:''}${pics(t.pm,'התמונות ששלחת')}
   ${t.note?`<div class="ln"><span>העובד כתב</span><div class="h">${esc(t.noteHe||t.note)}</div>${t.noteHe&&t.noteHe!==t.note?`<div class="t x" lang="th">${esc(t.note)}</div>`:''}</div>`:''}
   ${pics(t.pw,'תמונות מהעובד')}
   <div class="acts">${t.state==='פתוח'?`<a href="${esc(waUrl(t))}" target="_blank" rel="noopener">וואטסאפ</a>`:''}${t.state==='פתוח'?'':`<button onclick="act('reopen','${t.id}')">לפתוח שוב</button>`}${t.state==='פתוח'||t.state==='תקוע'?`<button onclick="if(confirm('לבטל את המשימה?'))act('cancel','${t.id}')">ביטול</button>`:''}</div></article>`;
@@ -159,8 +160,8 @@ let SENT=null;
 const cut=t=>t.length>160?t.slice(0,157)+'...':t;
 function waText(t){
   const L=(a,x)=>x?a+': '+cut(x.replace(/\n/g,' ')):'',n=(t.pm||[]).length;
-  return [(t.urgent?'❗ ด่วน · ':'')+'🔧 มีงานซ่อมใหม่',L('ที่ไหน',t.placeTh||t.place),L('อะไรเสีย',t.faultTh||t.fault),L('ต้องทำ',t.todoTh||t.todo),n?`📷 มีรูป ${n} รูปในแอป`:'','',
-    (t.urgent?'❗ דחוף · ':'')+'משימת אחזקה חדשה',L('איפה',t.place),L('מה התקלה',t.fault),L('מה לעשות',t.todo),'','เปิดดูงาน · לפתיחת המשימה:',location.origin+location.pathname].filter((x,i,a)=>x||a[i-1]).join('\n');
+  return [(t.urgent?'❗ ด่วน · ':'')+'🔧 มีงานซ่อมใหม่',L('ที่ไหน',t.placeTh||t.place),L('อะไรเสีย',t.faultTh||t.fault),L('ต้องทำ',t.todoTh||t.todo),L('ใครแจ้ง',t.repTh||t.rep||''),n?`📷 มีรูป ${n} รูปในแอป`:'','',
+    (t.urgent?'❗ דחוף · ':'')+'משימת אחזקה חדשה',L('איפה',t.place),L('מה התקלה',t.fault),L('מה לעשות',t.todo),L('מי דיווח',t.rep||''),'','เปิดดูงาน · לפתיחת המשימה:',location.origin+location.pathname].filter((x,i,a)=>x||a[i-1]).join('\n');
 }
 const waUrl=t=>`https://wa.me/?text=${encodeURIComponent(waText(t))}`;
 function sentBox(){
@@ -169,18 +170,25 @@ function sentBox(){
   <a class="wa" id="waGo" href="${esc(waUrl(t))}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm-5 9h2v2H7Zm4 0h2v2h-2Zm4 0h2v2h-2Z" fill-rule="evenodd"/></svg>שליחה בוואטסאפ</a>
   <button class="big alt" onclick="SENT=null;draw()">סיום</button></section>`;
 }
-const blank=()=>({n:D.people[0]&&D.people[0].n,place:'',fault:'',todo:'',urgent:false});
+const blank=()=>({n:D.people[0]&&D.people[0].n,place:'',fault:'',todo:'',rep:'',urgent:false});
 function keep(){if(TAB==='new'&&F&&$('i_place')){['place','fault','todo'].forEach(k=>F[k]=val('i_'+k));F.urgent=$('i_urg').checked}}
 function form(){
   F=F||blank();
-  const ws=k=>D.words.filter(w=>w[0]===k).map(w=>w[1]);
+  const mine=repAt(),ws=k=>{const a=D.words.filter(w=>w[0]===k).map(w=>w[1]);return k==='מקום'&&mine.length>1?mine.concat(a.filter(x=>!mine.includes(x))):a};
   const fld=(k,he,kind,tag)=>`<label class="f" for="i_${k}">${he}</label>${tag?`<input id="i_${k}" value="${esc(F[k])}">`:`<textarea id="i_${k}">${esc(F[k])}</textarea>`}<div class="chips">${ws(kind).map(w=>`<button type="button" data-w="${esc(w)}" onclick="chip('${k}',this)">${esc(w)}</button>`).join('')}</div>`;
   app(top_()+`<main><h2>משימה חדשה</h2>${D.people.length>1?`<div class="chips">${D.people.map(p=>`<button aria-pressed="${p.n===F.n}" onclick="keep();F.n=${p.n};form()">${esc(p.he)} ${p.n}</button>`).join('')}</div>`:D.people[0]?`<p>לעובד: <b>${esc(D.people[0].he)} ${D.people[0].n}</b></p>`:'<p class="err">אין עובד פעיל בגיליון.</p>'}
+  <label class="f" for="i_rep">מי דיווח על התקלה? (לא חובה)</label><select id="i_rep" onchange="setRep(this.value)"><option value="">בחירה מהרשימה</option>${(D.reps||[]).map(x=>`<option value="${esc(x.he)}" ${F.rep===x.he?'selected':''}>${esc(x.he)}${x.at.length?' · '+esc(x.at.join(' / ').replace(/לול /g,'')):''}</option>`).join('')}</select>
   ${fld('place','איפה התקלה?','מקום',1)}${fld('fault','מה התקלה?','תקלה')}${fld('todo','מה לעשות?','פעולה')}
   <p class="f" style="font-weight:600;margin:18px 0 0">תמונות של הבעיה</p>${adder('new')}
   <label class="urg"><input type="checkbox" id="i_urg" ${F.urgent?'checked':''}>דחוף</label>
   <button class="big" id="pvb" onclick="preview()">תרגום לתאילנדית</button><div id="pv"></div></main>`+nav([['new','משימה חדשה'],['open','פתוחות ('+D.open.length+')'],['done','היסטוריה']]));
 }
+function setRep(v){ // the place fills in from the person's house. Two houses: the manager picks one of them
+  keep();const old=repAt();F.rep=v;const at=repAt();
+  if(!F.place||old.includes(F.place)||D.words.some(w=>w[0]==='מקום'&&w[1]===F.place))F.place=at.length===1?at[0]:'';
+  const y=scrollY;form();scrollTo(0,y);if(at.length>1)toast('צריך לבחור לול: '+esc(at.join(' או ')));
+}
+function repAt(){const x=(D.reps||[]).find(x=>x.he===F.rep);return x?x.at:[]}
 function chip(k,b){const i=$('i_'+k),w=b.dataset.w;i.value=k==='place'||!i.value.trim()?w:i.value.trim().replace(/[,.]$/,'')+', '+w}
 const ready=x=>x.split(/[,\n]/).map(p=>p.trim()).filter(Boolean).every(p=>D.words.some(w=>w[1]===p)); // only ready-made phrases: nothing to check
 async function preview(){
